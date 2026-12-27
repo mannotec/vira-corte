@@ -74,6 +74,20 @@ footer{color:var(--mut);text-align:center;padding:8px 16px 28px;font-size:14px}
 <p class="hint">“Gerar corte 9:16” grava o trecho em vertical (recorte central) e descarrega em .webm. Em vídeos muito longos ou telemóveis fracos pode demorar — o plano com comandos FFmpeg é a via profissional.</p>
 </section>
 <canvas id="canvas" width="720" height="1280"></canvas>
+
+<section class="card" id="iaCard">
+<h2 style="margin-top:0">IA de verdade</h2>
+<p class="hint">Usa a tua chave gratuita do Groq, guardada só neste aparelho e partilhada pelas apps Mannotec. Sem chave, o núcleo local continua a funcionar. Cria a chave em <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a> — nunca a partilhes.</p>
+<label for="iaChave">Chave Groq (gsk_…)</label>
+<input id="iaChave" type="password" autocomplete="off" placeholder="Cola a tua chave uma vez">
+<div class="row" style="margin-top:12px">
+<button id="iaGuardar" class="sec">Guardar chave neste aparelho</button>
+<button id="iaBotao">Transcrever vídeo e escolher cortes com IA</button>
+</div>
+<p class="err" id="iaErro" role="alert"></p>
+<pre id="iaResultado" hidden></pre>
+<div class="row"><button class="sec" id="iaCopiar" hidden>Copiar resultado da IA</button></div>
+</section>
 </main>
 <footer>Um produto <a href="https://github.com/mannotec">Mannotec</a> · Contacto: nascimentodeoliveirawellison@gmail.com</footer>
 <script>
@@ -139,6 +153,74 @@ $("importarBtn").onclick=()=>$("importar").click();
 $("importar").onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());cortes=d.cortes||[];nomeVideo=d.nomeVideo||nomeVideo;render();}catch(_){$("erro").textContent="Ficheiro inválido. Importa um JSON exportado por esta ferramenta.";}};
 $("prompt").onclick=e=>copiar("Analisa a transcrição deste vídeo e escolhe os 5 momentos com maior potencial para Shorts/Reels/TikTok (15–60s cada). Para cada um: tempo de início e fim aproximados, título-gancho de até 6 palavras, legenda com hashtags e por que funciona. Prioriza emoção, surpresa, utilidade prática e frases completas.",e.target);
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");
+</script>
+<script>
+window.mannotecTarefaIA=async()=>{
+  const k=(document.getElementById("iaChave").value.trim()||localStorage.getItem("mannotec_groq_key")||"");
+  if(!k)throw new Error("Falta a chave Groq. Cria uma gratuita em console.groq.com/keys e cola-a acima.");
+  const f=document.getElementById("ficheiro").files[0];
+  if(!f)throw new Error("Carrega primeiro o vídeo longo.");
+  if(f.size>25*1048576)throw new Error("Vídeo acima de 25 MB: o plano gratuito do Groq não aceita. Extrai o áudio ou usa um trecho menor.");
+  const fd=new FormData();
+  fd.append("file",f);fd.append("model","whisper-large-v3-turbo");
+  fd.append("response_format","verbose_json");fd.append("language","pt");
+  const r=await fetch("https://api.groq.com/openai/v1/audio/transcriptions",{method:"POST",headers:{"Authorization":"Bearer "+k},body:fd});
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error("Transcrição falhou ("+r.status+"): "+((d.error&&d.error.message)||"erro desconhecido"));
+  const segs=(d.segments||[]).map(s=>"["+Math.floor(s.start/60)+":"+String(Math.floor(s.start%60)).padStart(2,"0")+"-"+Math.floor(s.end/60)+":"+String(Math.floor(s.end%60)).padStart(2,"0")+"] "+s.text.trim()).join("\n");
+  if(!segs)throw new Error("A transcrição veio vazia — o vídeo tem fala audível?");
+  return mannotecIA.groq("Analisa esta transcrição com tempos e escolhe os 5 melhores momentos para Shorts/Reels/TikTok (15-60s cada). Para cada um: início e fim (mm:ss, tirados da transcrição), título-gancho de até 6 palavras, legenda com hashtags e por que funciona. Prioriza emoção, surpresa, utilidade e frases completas. Não inventes falas que não estão na transcrição.\n\n"+segs.slice(0,24000));
+};
+</script>
+
+<script>
+(function(){
+const $i=id=>document.getElementById(id);
+const chaveGuardada=localStorage.getItem("mannotec_groq_key")||"";
+if(chaveGuardada)$i("iaChave").value=chaveGuardada;
+$i("iaGuardar").onclick=()=>{
+  const k=$i("iaChave").value.trim();
+  if(!k){$i("iaErro").textContent="Cola primeiro a chave.";return;}
+  localStorage.setItem("mannotec_groq_key",k);
+  $i("iaErro").textContent="";$i("iaGuardar").textContent="Chave guardada ✓";
+  setTimeout(()=>$i("iaGuardar").textContent="Guardar chave neste aparelho",2000);
+};
+async function groq(prompt,imagemDataUrl){
+  const k=($i("iaChave").value.trim()||localStorage.getItem("mannotec_groq_key")||"");
+  if(!k)throw new Error("Falta a chave Groq. Cria uma gratuita em console.groq.com/keys e cola-a acima — fica só neste aparelho.");
+  localStorage.setItem("mannotec_groq_key",k);
+  const conteudo=imagemDataUrl?[{type:"text",text:prompt},{type:"image_url",image_url:{url:imagemDataUrl}}]:prompt;
+  const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{
+    method:"POST",
+    headers:{"Content-Type":"application/json","Authorization":"Bearer "+k},
+    body:JSON.stringify({model:imagemDataUrl?"qwen/qwen3.8-27b":"openai/gpt-oss-120b",
+      messages:[{role:"system",content:"Responde em português. Nunca inventes factos, preços, datas ou qualificações: usa só os dados fornecidos e assinala o que falta."},
+                {role:"user",content:conteudo}],temperature:0.4})
+  });
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error("Groq respondeu "+r.status+": "+((d.error&&d.error.message)||"erro desconhecido")+(r.status===429?" (limite gratuito atingido; tenta mais tarde)":""));
+  return d.choices[0].message.content.trim();
+}
+function fotoDataUrl(inputId){
+  const f=document.getElementById(inputId)&&document.getElementById(inputId).files[0];
+  if(!f)return Promise.resolve(null);
+  return new Promise((res,rej)=>{const rd=new FileReader();rd.onload=()=>res(rd.result);rd.onerror=rej;rd.readAsDataURL(f);});
+}
+window.mannotecIA={groq,fotoDataUrl};
+$i("iaBotao").onclick=async()=>{
+  const btn=$i("iaBotao");btn.disabled=true;const txt=btn.textContent;btn.textContent="IA a pensar…";
+  $i("iaErro").textContent="";
+  try{
+    const saida=await window.mannotecTarefaIA();
+    $i("iaResultado").textContent=saida;$i("iaResultado").hidden=false;$i("iaCopiar").hidden=false;
+    $i("iaResultado").scrollIntoView({behavior:"smooth"});
+  }catch(e){$i("iaErro").textContent=e.message;}
+  btn.disabled=false;btn.textContent=txt;
+};
+$i("iaCopiar").onclick=async e=>{
+  try{await navigator.clipboard.writeText($i("iaResultado").textContent);e.target.textContent="Copiado ✓";setTimeout(()=>e.target.textContent="Copiar resultado da IA",2000);}catch(_){}
+};
+})();
 </script>
 </body>
 </html>
