@@ -78,7 +78,15 @@ footer{color:var(--mut);text-align:center;padding:8px 16px 28px;font-size:14px}
 <section class="card" id="iaCard">
 <h2 style="margin-top:0">IA de verdade</h2>
 <p class="hint">Este produto usa <strong>Groq (Whisper + análise)</strong> (modelo openai/gpt-oss-20b), para não sobrecarregar uma só chave. A chave fica guardada só neste aparelho. Sem chave, o núcleo local continua a funcionar.</p>
-<label for="iaChave">Chave Groq (Whisper + análise)</label>
+<label for="iaProvedor">Provedor de IA</label>
+<select id="iaProvedor">
+<option value="auto">Automático — Groq (Whisper + análise) (recomendado)</option>
+<option value="groq">Groq</option>
+<option value="gemini">Gemini</option>
+<option value="openrouter">OpenRouter</option>
+<option value="kilo">Kilo (grátis, sem chave)</option>
+</select>
+<label for="iaChave">Chave do provedor escolhido</label>
 <input id="iaChave" type="password" autocomplete="off" placeholder="Cola a tua chave uma vez">
 <div class="row" style="margin-top:12px">
 <button id="iaGuardar" class="sec">Guardar chave neste aparelho</button>
@@ -178,32 +186,39 @@ window.mannotecTarefaIA=async()=>{
 const PROVEDOR="groq",MODELO="openai/gpt-oss-20b",MODELO_VISAO="openai/gpt-oss-20b";
 const ENDPOINTS={groq:"https://api.groq.com/openai/v1/chat/completions",
   openrouter:"https://openrouter.ai/api/v1/chat/completions",
-  gemini:"https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"};
+  gemini:"https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+  kilo:"https://api.kilo.ai/api/gateway/chat/completions"};
 const $i=id=>document.getElementById(id);
-const chaveLS="mannotec_"+PROVEDOR+"_key";
-const guardada=localStorage.getItem(chaveLS)||"";
-if(guardada)$i("iaChave").value=guardada;
+const GENERICOS={groq:["openai/gpt-oss-120b","qwen/qwen3.8-27b"],
+  gemini:["gemini-2.5-flash-lite","gemini-2.5-flash-lite"],
+  openrouter:["google/gemma-4-31b-it:free","google/gemma-4-31b-it:free"],
+  kilo:["nvidia/nemotron-3.5-super-vl:free","nvidia/nemotron-3.5-super-vl:free"]};
+function escolhido(){const v=$i("iaProvedor").value;return v==="auto"?PROVEDOR:v;}
+function chaveLS(){return "mannotec_"+escolhido()+"_key";}
+function mostrarChave(){$i("iaChave").value=localStorage.getItem(chaveLS())||"";}
+mostrarChave();
+$i("iaProvedor").onchange=mostrarChave;
 $i("iaGuardar").onclick=()=>{
   const k=$i("iaChave").value.trim();
   if(!k){$i("iaErro").textContent="Cola primeiro a chave.";return;}
-  localStorage.setItem(chaveLS,k);
+  localStorage.setItem(chaveLS(),k);
   $i("iaErro").textContent="";$i("iaGuardar").textContent="Chave guardada ✓";
   setTimeout(()=>$i("iaGuardar").textContent="Guardar chave neste aparelho",2000);
 };
 async function ia(prompt,imagemDataUrl){
   const k=($i("iaChave").value.trim()||localStorage.getItem(chaveLS)||"");
-  if(!k)throw new Error("Falta a chave "+PROVEDOR+". Cola-a acima — fica só neste aparelho.");
-  localStorage.setItem(chaveLS,k);
+  if(!k&&PROVEDOR!=="kilo")throw new Error("Falta a chave "+PROVEDOR+". Cola-a acima — fica só neste aparelho.");
+  localStorage.setItem(chaveLS(),k);
   const conteudo=imagemDataUrl?[{type:"text",text:prompt},{type:"image_url",image_url:{url:imagemDataUrl}}]:prompt;
-  const r=await fetch(ENDPOINTS[PROVEDOR],{
+  const r=await fetch(ENDPOINTS[prov],{
     method:"POST",
-    headers:{"Content-Type":"application/json","Authorization":"Bearer "+k},
-    body:JSON.stringify({model:imagemDataUrl?MODELO_VISAO:MODELO,
+    headers:Object.assign({"Content-Type":"application/json"},k?{"Authorization":"Bearer "+k}:{}),
+    body:JSON.stringify({model:modelo,
       messages:[{role:"system",content:"Responde em português. Nunca inventes factos, preços, datas ou qualificações: usa só os dados fornecidos e assinala o que falta."},
                 {role:"user",content:conteudo}],temperature:0.4})
   });
   const d=await r.json().catch(()=>({}));
-  if(!r.ok)throw new Error(PROVEDOR+" respondeu "+r.status+": "+((d.error&&d.error.message)||"erro desconhecido")+(r.status===429?" (limite gratuito atingido; tenta mais tarde)":""));
+  if(!r.ok)throw new Error(prov+" respondeu "+r.status+": "+((d.error&&d.error.message)||"erro desconhecido")+(r.status===429?" (limite gratuito atingido; tenta mais tarde)":""));
   return d.choices[0].message.content.trim();
 }
 function fotoDataUrl(inputId){
