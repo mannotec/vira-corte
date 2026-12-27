@@ -77,8 +77,8 @@ footer{color:var(--mut);text-align:center;padding:8px 16px 28px;font-size:14px}
 
 <section class="card" id="iaCard">
 <h2 style="margin-top:0">IA de verdade</h2>
-<p class="hint">Usa a tua chave gratuita do Groq, guardada só neste aparelho e partilhada pelas apps Mannotec. Sem chave, o núcleo local continua a funcionar. Cria a chave em <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a> — nunca a partilhes.</p>
-<label for="iaChave">Chave Groq (gsk_…)</label>
+<p class="hint">Este produto usa <strong>Groq (Whisper + análise)</strong> (modelo openai/gpt-oss-20b), para não sobrecarregar uma só chave. A chave fica guardada só neste aparelho. Sem chave, o núcleo local continua a funcionar.</p>
+<label for="iaChave">Chave Groq (Whisper + análise)</label>
 <input id="iaChave" type="password" autocomplete="off" placeholder="Cola a tua chave uma vez">
 <div class="row" style="margin-top:12px">
 <button id="iaGuardar" class="sec">Guardar chave neste aparelho</button>
@@ -175,30 +175,35 @@ window.mannotecTarefaIA=async()=>{
 
 <script>
 (function(){
+const PROVEDOR="groq",MODELO="openai/gpt-oss-20b",MODELO_VISAO="openai/gpt-oss-20b";
+const ENDPOINTS={groq:"https://api.groq.com/openai/v1/chat/completions",
+  openrouter:"https://openrouter.ai/api/v1/chat/completions",
+  gemini:"https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"};
 const $i=id=>document.getElementById(id);
-const chaveGuardada=localStorage.getItem("mannotec_groq_key")||"";
-if(chaveGuardada)$i("iaChave").value=chaveGuardada;
+const chaveLS="mannotec_"+PROVEDOR+"_key";
+const guardada=localStorage.getItem(chaveLS)||"";
+if(guardada)$i("iaChave").value=guardada;
 $i("iaGuardar").onclick=()=>{
   const k=$i("iaChave").value.trim();
   if(!k){$i("iaErro").textContent="Cola primeiro a chave.";return;}
-  localStorage.setItem("mannotec_groq_key",k);
+  localStorage.setItem(chaveLS,k);
   $i("iaErro").textContent="";$i("iaGuardar").textContent="Chave guardada ✓";
   setTimeout(()=>$i("iaGuardar").textContent="Guardar chave neste aparelho",2000);
 };
-async function groq(prompt,imagemDataUrl){
-  const k=($i("iaChave").value.trim()||localStorage.getItem("mannotec_groq_key")||"");
-  if(!k)throw new Error("Falta a chave Groq. Cria uma gratuita em console.groq.com/keys e cola-a acima — fica só neste aparelho.");
-  localStorage.setItem("mannotec_groq_key",k);
+async function ia(prompt,imagemDataUrl){
+  const k=($i("iaChave").value.trim()||localStorage.getItem(chaveLS)||"");
+  if(!k)throw new Error("Falta a chave "+PROVEDOR+". Cola-a acima — fica só neste aparelho.");
+  localStorage.setItem(chaveLS,k);
   const conteudo=imagemDataUrl?[{type:"text",text:prompt},{type:"image_url",image_url:{url:imagemDataUrl}}]:prompt;
-  const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{
+  const r=await fetch(ENDPOINTS[PROVEDOR],{
     method:"POST",
     headers:{"Content-Type":"application/json","Authorization":"Bearer "+k},
-    body:JSON.stringify({model:imagemDataUrl?"qwen/qwen3.8-27b":"openai/gpt-oss-120b",
+    body:JSON.stringify({model:imagemDataUrl?MODELO_VISAO:MODELO,
       messages:[{role:"system",content:"Responde em português. Nunca inventes factos, preços, datas ou qualificações: usa só os dados fornecidos e assinala o que falta."},
                 {role:"user",content:conteudo}],temperature:0.4})
   });
   const d=await r.json().catch(()=>({}));
-  if(!r.ok)throw new Error("Groq respondeu "+r.status+": "+((d.error&&d.error.message)||"erro desconhecido")+(r.status===429?" (limite gratuito atingido; tenta mais tarde)":""));
+  if(!r.ok)throw new Error(PROVEDOR+" respondeu "+r.status+": "+((d.error&&d.error.message)||"erro desconhecido")+(r.status===429?" (limite gratuito atingido; tenta mais tarde)":""));
   return d.choices[0].message.content.trim();
 }
 function fotoDataUrl(inputId){
@@ -206,7 +211,7 @@ function fotoDataUrl(inputId){
   if(!f)return Promise.resolve(null);
   return new Promise((res,rej)=>{const rd=new FileReader();rd.onload=()=>res(rd.result);rd.onerror=rej;rd.readAsDataURL(f);});
 }
-window.mannotecIA={groq,fotoDataUrl};
+window.mannotecIA={groq:ia,ia,fotoDataUrl};
 $i("iaBotao").onclick=async()=>{
   const btn=$i("iaBotao");btn.disabled=true;const txt=btn.textContent;btn.textContent="IA a pensar…";
   $i("iaErro").textContent="";
