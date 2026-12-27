@@ -216,7 +216,7 @@ async function ia(prompt,imagemDataUrl){
     method:"POST",
     headers:Object.assign({"Content-Type":"application/json"},k?{"Authorization":"Bearer "+k}:{}),
     body:JSON.stringify({model:modelo,
-      messages:[{role:"system",content:"Responde em português. Nunca inventes factos, preços, datas ou qualificações: usa só os dados fornecidos e assinala o que falta."},
+      messages:[{role:"system",content:"Responde em português. Usa o teu conhecimento geral real (lugares, práticas, faixas de custo) para ajudar; nunca inventes dados do utilizador, preços exatos, horários exatos nem qualificações. Custos e horários vão como estimativas em intervalos, assinalados para confirmar. Se faltar um dado essencial do utilizador, assume a opção mais comum, diz a suposição numa linha e entrega o resultado mesmo assim — não recuses nem devolvas só perguntas."},
                 {role:"user",content:conteudo}],temperature:0.4})
   });
   const d=await r.json().catch(()=>({}));
