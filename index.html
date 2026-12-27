@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vira Corte — Mannotec</title>
+<meta name="description" content="Vídeo longo vira cortes verticais 9:16, direto no navegador.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1e1b4b">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+:root{--bg:#eef0ff;--card:#fff;--ink:#1c1a33;--mut:#66618f;--acc:#6d28d9;--acc2:#1e1b4b;--line:#dcd9f5}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:linear-gradient(135deg,var(--acc2),var(--acc));color:#fff;padding:22px 16px}
+header h1{margin:0;font-size:26px}header p{margin:6px 0 0;opacity:.94;max-width:640px}
+main{max-width:880px;margin:0 auto;padding:16px;display:grid;gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+label{font-weight:650;display:block;margin:12px 0 6px}label:first-child{margin-top:0}
+input,textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:12px;font:inherit;background:#fff}
+.hint{color:var(--mut);font-size:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+button{border:0;border-radius:10px;padding:13px 18px;font:inherit;font-weight:700;cursor:pointer;background:var(--acc);color:#fff}
+button.sec{background:#e6e2fb;color:var(--acc2)}
+button:disabled{opacity:.5;cursor:wait}
+video{width:100%;max-height:420px;border-radius:12px;background:#000}
+canvas{display:none}
+.clip{border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:10px}
+pre{white-space:pre-wrap;background:#f3f1ff;border:1px solid var(--line);border-radius:10px;padding:14px;font:inherit;line-height:1.55}
+.err{color:#a11;font-weight:650}
+footer{color:var(--mut);text-align:center;padding:8px 16px 28px;font-size:14px}
+</style>
+</head>
+<body>
+<header>
+<h1>Vira Corte</h1>
+<p>Vídeo longo entra, cortes verticais 9:16 saem — marca os melhores momentos e descarrega cada corte, direto no navegador.</p>
+</header>
+<main>
+<section class="card">
+<label for="ficheiro">Vídeo longo</label>
+<input type="file" id="ficheiro" accept="video/*">
+<video id="video" controls playsinline style="margin-top:12px"></video>
+<p class="hint" id="info">O vídeo fica no teu aparelho — nada é enviado para servidor nenhum.</p>
+<div class="row">
+<button class="sec" id="marcarInicio">Marcar início aqui</button>
+<button class="sec" id="marcarFim">Marcar fim aqui</button>
+</div>
+<label for="inicio">Início (segundos)</label>
+<input id="inicio" type="number" min="0" step="0.1" value="0">
+<label for="fim">Fim (segundos)</label>
+<input id="fim" type="number" min="0" step="0.1" value="30">
+<label for="titulo">Título do corte</label>
+<input id="titulo" placeholder="Ex.: O momento em que tudo muda">
+<label for="legenda">Legenda / hashtags</label>
+<input id="legenda" placeholder="Ex.: Parte 1 👇 #shorts #reels">
+<div class="row" style="margin-top:12px">
+<button id="adicionar">Adicionar corte à lista</button>
+<button class="sec" id="exemplo">Ver com exemplo</button>
+</div>
+</section>
+<p class="err" id="erro" role="alert"></p>
+<section class="card" id="resultado" hidden>
+<h2 style="margin-top:0">Cortes planeados</h2>
+<div id="lista"></div>
+<pre id="plano"></pre>
+<div class="row">
+<button class="sec" data-copy>Copiar plano</button>
+<button class="sec" id="baixar">Descarregar plano (.md)</button>
+<button class="sec" id="exportar">Exportar dados (JSON)</button>
+<button class="sec" id="importarBtn">Importar dados</button>
+<input type="file" id="importar" accept="application/json" hidden>
+<button class="sec" id="prompt">Copiar prompt p/ escolher momentos</button>
+</div>
+<p class="hint">“Gerar corte 9:16” grava o trecho em vertical (recorte central) e descarrega em .webm. Em vídeos muito longos ou telemóveis fracos pode demorar — o plano com comandos FFmpeg é a via profissional.</p>
+</section>
+<canvas id="canvas" width="720" height="1280"></canvas>
+</main>
+<footer>Um produto <a href="https://github.com/mannotec">Mannotec</a> · Contacto: nascimentodeoliveirawellison@gmail.com</footer>
+<script>
+const $=id=>document.getElementById(id);
+let cortes=[],nomeVideo="video.mp4";
+const fmt=s=>{s=Math.max(0,Math.round(s));return String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");};
+$("ficheiro").onchange=e=>{const f=e.target.files[0];if(!f)return;nomeVideo=f.name;$("video").src=URL.createObjectURL(f);$("info").textContent="Vídeo carregado: "+f.name+" ("+(f.size/1048576).toFixed(1)+" MB). Reproduz e marca início/fim nos melhores momentos.";};
+$("video").onloadedmetadata=()=>{$("info").textContent+=" Duração: "+fmt($("video").duration)+".";if(parseFloat($("fim").value)>$("video").duration)$("fim").value=Math.min(30,Math.floor($("video").duration));};
+$("marcarInicio").onclick=()=>{$("inicio").value=$("video").currentTime.toFixed(1);};
+$("marcarFim").onclick=()=>{$("fim").value=$("video").currentTime.toFixed(1);};
+function render(){
+  $("lista").innerHTML=cortes.map((c,i)=>'<div class="clip"><strong>'+(i+1)+". "+c.titulo.replace(/</g,"&lt;")+"</strong> · "+fmt(c.inicio)+" → "+fmt(c.fim)+" ("+Math.round(c.fim-c.inicio)+"s)"+
+    (c.legenda?'<div class="hint">'+c.legenda.replace(/</g,"&lt;")+"</div>":"")+
+    '<div class="row" style="margin-top:8px"><button onclick="gerarCorte('+i+',this)">Gerar corte 9:16 (.webm)</button><button class="sec" onclick="remover('+i+')">Remover</button></div></div>').join("");
+  $("plano").textContent="PLANO DE CORTES — "+nomeVideo+"\n\n"+cortes.map((c,i)=>
+    (i+1)+". "+c.titulo+" ("+fmt(c.inicio)+"–"+fmt(c.fim)+", "+Math.round(c.fim-c.inicio)+"s)\n"+
+    (c.legenda?"   Legenda: "+c.legenda+"\n":"")+
+    '   ffmpeg -ss '+c.inicio+' -to '+c.fim+' -i "'+nomeVideo+'" -vf "crop=ih*9/16:ih,scale=1080:1920" -c:a aac corte-'+(i+1)+".mp4"
+  ).join("\n\n");
+  $("resultado").hidden=!cortes.length;
+}
+function remover(i){cortes.splice(i,1);render();}
+$("adicionar").onclick=()=>{
+  const inicio=parseFloat($("inicio").value),fim=parseFloat($("fim").value),titulo=$("titulo").value.trim();
+  if(!(fim>inicio)){$("erro").textContent="O fim tem de ser depois do início.";return;}
+  if(fim-inicio>180){$("erro").textContent="Corte acima de 3 minutos: para Shorts/Reels/TikTok, aponta a 15–60 segundos.";return;}
+  $("erro").textContent="";
+  cortes.push({inicio,fim,titulo:titulo||"Corte "+(cortes.length+1),legenda:$("legenda").value.trim()});
+  $("titulo").value="";$("legenda").value="";render();
+  $("resultado").scrollIntoView({behavior:"smooth"});
+};
+$("exemplo").onclick=()=>{cortes=[
+  {inicio:12,fim:47,titulo:"O gancho: a pergunta que prende",legenda:"Parte 1 👇 #shorts"},
+  {inicio:95,fim:140,titulo:"A resposta que ninguém esperava",legenda:"Parte 2 👇 #shorts"},
+  {inicio:210,fim:255,titulo:"O fecho com a lição prática",legenda:"Parte 3 👇 #shorts"}];render();$("resultado").scrollIntoView({behavior:"smooth"});};
+async function gerarCorte(i,btn){
+  const v=$("video"),c=cortes[i];
+  if(!v.src){$("erro").textContent="Carrega primeiro o vídeo para gerar o corte.";return;}
+  if(!window.MediaRecorder){$("erro").textContent="Este navegador não grava vídeo. Usa o plano com comandos FFmpeg.";return;}
+  btn.disabled=true;btn.textContent="A gerar… não feches a página";
+  const canvas=$("canvas"),ctx=canvas.getContext("2d");
+  const stream=canvas.captureStream(30);
+  try{const ac=new AudioContext(),src=ac.createMediaElementSource(v),dest=ac.createMediaStreamDestination();src.connect(dest);src.connect(ac.destination);dest.stream.getAudioTracks().forEach(t=>stream.addTrack(t));}catch(e){}
+  const rec=new MediaRecorder(stream,{mimeType:MediaRecorder.isTypeSupported("video/webm;codecs=vp9")?"video/webm;codecs=vp9":"video/webm"});
+  const chunks=[];rec.ondataavailable=e=>chunks.push(e.data);
+  rec.onstop=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(chunks,{type:"video/webm"}));a.download="corte-"+(i+1)+".webm";a.click();btn.disabled=false;btn.textContent="Gerar corte 9:16 (.webm)";};
+  v.currentTime=c.inicio;
+  await new Promise(r=>{v.onseeked=r;});
+  rec.start();await v.play();
+  (function desenha(){
+    if(v.currentTime>=c.fim||v.ended){v.pause();rec.stop();return;}
+    const vw=v.videoWidth,vh=v.videoHeight,sw=vh*9/16,sx=(vw-sw)/2;
+    ctx.drawImage(v,sx,0,sw,vh,0,0,720,1280);
+    requestAnimationFrame(desenha);
+  })();
+}
+function baixar(nome,texto,tipo){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([texto],{type:tipo}));a.download=nome;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);}
+async function copiar(texto,btn){try{await navigator.clipboard.writeText(texto);const t=btn.textContent;btn.textContent="Copiado ✓";setTimeout(()=>btn.textContent=t,2000);}catch(e){$("erro").textContent="Não consegui copiar automaticamente. Seleciona o texto e copia manualmente.";}}
+document.querySelector("[data-copy]").onclick=e=>copiar($("plano").textContent,e.target);
+$("baixar").onclick=()=>baixar("plano-de-cortes.md",$("plano").textContent,"text/markdown");
+$("exportar").onclick=()=>baixar("vira-corte-dados.json",JSON.stringify({nomeVideo,cortes},null,2),"application/json");
+$("importarBtn").onclick=()=>$("importar").click();
+$("importar").onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());cortes=d.cortes||[];nomeVideo=d.nomeVideo||nomeVideo;render();}catch(_){$("erro").textContent="Ficheiro inválido. Importa um JSON exportado por esta ferramenta.";}};
+$("prompt").onclick=e=>copiar("Analisa a transcrição deste vídeo e escolhe os 5 momentos com maior potencial para Shorts/Reels/TikTok (15–60s cada). Para cada um: tempo de início e fim aproximados, título-gancho de até 6 palavras, legenda com hashtags e por que funciona. Prioriza emoção, surpresa, utilidade prática e frases completas.",e.target);
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");
+</script>
+</body>
+</html>
