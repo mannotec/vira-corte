@@ -206,9 +206,11 @@ $i("iaGuardar").onclick=()=>{
   setTimeout(()=>$i("iaGuardar").textContent="Guardar chave neste aparelho",2000);
 };
 async function ia(prompt,imagemDataUrl){
-  const k=($i("iaChave").value.trim()||localStorage.getItem(chaveLS)||"");
-  if(!k&&PROVEDOR!=="kilo")throw new Error("Falta a chave "+PROVEDOR+". Cola-a acima — fica só neste aparelho.");
-  localStorage.setItem(chaveLS(),k);
+  const prov=escolhido();
+  const k=($i("iaChave").value.trim()||localStorage.getItem(chaveLS())||"");
+  if(!k&&prov!=="kilo")throw new Error("Falta a chave "+prov+". Cola-a acima — fica só neste aparelho.");
+  if(k)localStorage.setItem(chaveLS(),k);
+  const modelo=prov===PROVEDOR?(imagemDataUrl?MODELO_VISAO:MODELO):GENERICOS[prov][imagemDataUrl?1:0];
   const conteudo=imagemDataUrl?[{type:"text",text:prompt},{type:"image_url",image_url:{url:imagemDataUrl}}]:prompt;
   const r=await fetch(ENDPOINTS[prov],{
     method:"POST",
